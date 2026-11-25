@@ -8,7 +8,7 @@ def build(config, rule_path):
     config['dns']={
         'servers':[
             {'type':'https','tag':'dns-remote','server':'1.1.1.1','path':'/dns-query','tls':{'enabled':True,'server_name':'cloudflare-dns.com'},'detour':'proxy'},
-            {'type':'https','tag':'dns-direct','server':'8.8.8.8','path':'/dns-query','tls':{'enabled':True,'server_name':'dns.google'},'detour':'direct'}],
+            {'type':'https','tag':'dns-direct','server':'8.8.8.8','path':'/dns-query','tls':{'enabled':True,'server_name':'dns.google'}}],
         'rules':[{'domain_suffix':suffix,'server':'dns-direct'}, {'rule_set':['loyal-category-ru'],'server':'dns-direct'}],
         'final':'dns-remote','reverse_mapping':True}
     route=config.setdefault('route',{})

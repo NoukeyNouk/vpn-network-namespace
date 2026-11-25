@@ -24,6 +24,7 @@ class Rules(unittest.TestCase):
   self.assertEqual(c['outbounds'],original['outbounds']);self.assertEqual(c['inbounds'],original['inbounds'])
   self.assertEqual(c['route']['final'],'proxy')
   self.assertEqual(c['dns']['final'],'dns-remote')
+  self.assertNotIn('detour',c['dns']['servers'][1])
   self.assertFalse(any('geoip' in r for r in c['route']['rules']))
   self.assertEqual(c['route']['rules'][2]['domain_suffix'],['ru','xn--p1ai'])
   self.assertTrue(any('224.0.0.0/4' in r.get('ip_cidr',[]) for r in c['route']['rules']))

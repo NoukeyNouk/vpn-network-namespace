@@ -33,17 +33,20 @@ rollback() {
   if (( result != 0 && changed == 1 )); then
     echo "Activation failed; restoring $backup" >&2
     cp -a "$backup" /etc/sing-box/config.json
-    systemctl restart sing-box.service sing-vpn.service || true
+    timeout 45s systemctl restart sing-box.service sing-vpn.service || true
     if (( was_active == 1 )); then systemctl start vpn-watchdog.service || true; fi
   fi
   exit "$result"
 }
 trap rollback EXIT
-systemctl stop vpn-watchdog.service
+echo "Stopping watchdog; configuration backup: $backup"
+timeout 20s systemctl stop vpn-watchdog.service
 changed=1
 cat "$candidate" > /etc/sing-box/config.json
+echo "Activating routing (maximum service wait: 45 seconds)..."
 systemctl daemon-reload
-systemctl restart sing-box.service sing-vpn.service
+timeout 45s systemctl restart sing-box.service sing-vpn.service
+echo "Services started; checking connectivity..."
 healthy=0
 for attempt in 1 2 3; do
   if probe vpn >/dev/null; then healthy=1; break; fi
