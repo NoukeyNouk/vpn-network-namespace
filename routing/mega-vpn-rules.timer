@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily Mega VPN rule update
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=30m
+Unit=mega-vpn-rules.service
+[Install]
+WantedBy=timers.target

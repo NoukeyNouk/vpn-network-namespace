@@ -1,0 +1,16 @@
+[Unit]
+Description=Update Mega VPN category-ru from Loyalsoldier
+Wants=network-online.target
+After=network-online.target
+[Service]
+Type=oneshot
+User=sing-box
+Group=sing-box
+StateDirectory=mega-vpn-rules
+StateDirectoryMode=0755
+ExecStart=/usr/bin/python3 /usr/local/lib/mega-vpn/update-geosite.py --output-dir /var/lib/mega-vpn-rules
+TimeoutStartSec=180
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true

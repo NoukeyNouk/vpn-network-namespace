@@ -21,3 +21,6 @@ router_vpn/
 
 # Local configuration snapshots contain credentials
 .local-stage/
+
+# Python tooling cache
+__pycache__/
