@@ -47,7 +47,7 @@ sing-box ещё нет, устанавливает прилагаемую. Су�
 сохраняется. Старую amnezia-vpn.service нужно заранее остановить/отключить
 в удобный момент: установщик откажется конкурировать с ней.
 
-Подготовьте конфиг на основе `config/sing-box.example.json`: замените
+Подготовьте конфиг на основе `config/client.json`: замените
 тестовый IP, пароль и TLS-имя настоящими. Для Salamander добавьте `obfs`;
 для самоподписанного сертификата укажите доверенный PEM в `tls.certificate`.
 Не переносите `insecure=1` без эквивалентной проверки сертификата.
@@ -74,21 +74,22 @@ sudo systemctl start vpn-watchdog.service
 
 ## Импорт split для sing-box
 
-В `config/split.json` находятся DNS и маршруты с полными встроенными списками доменов и IP.
-Скопируйте файл вместе с репозиторием либо передайте его отдельно. На компьютере с Python 3
-выполните из репозитория:
+В каталоге `config/` есть три файла.
+
+- [client.json](config/client.json) — базовый шаблон sing-box для `run-vpn`. По умолчанию весь трафик идёт через VPN.
+- [client-split.json](config/client-split.json) — тот же шаблон со встроенными DNS и правилами London. Для импорта скопируйте его, укажите в копии параметры своего Hysteria2-сервера и откройте копию в клиенте.
+- [split.json](config/split.json) — только DNS и маршруты. Этот файл можно передать владельцу другого профиля.
+
+Оба шаблона содержат тестовый адрес, пароль-заглушку и пример TLS-имени.
+Если у вас уже есть рабочий профиль с выходами `proxy` и `direct`, примените к нему
+правила офлайн. Подставьте пути к своему профилю и к новой приватной копии:
 
 ```sh
-python3 routing/build-config.py --input ~/client.json --output ~/client-split.json
-sing-box check -c ~/client-split.json
+python3 routing/build-config.py --input /path/to/profile.json --output /path/to/profile-split.json
+sing-box check -c /path/to/profile-split.json
 ```
 
-Укажите свой действующий профиль с тегами выходов `proxy` и `direct`. Импортируйте
-`~/client-split.json` в клиент. Сборка работает офлайн. Адрес сервера, ключи, входы
-и выходы берутся из вашего профиля; его DNS, правила маршрутизации и rule-set заменяются.
-Готовый профиль содержит данные доступа. Для передачи другим пользователям предназначен
-`config/split.json`. Чтобы применить полученный файл из другого каталога, добавьте
-`--split /путь/к/split.json` к команде Python.
+Конструктор сохраняет входы, выходы и данные подключения из вашего профиля и заменяет DNS и правила маршрутизации.
 
 Для настроенного `run-vpn` команда `sudo bash routing/apply-routing.sh` устанавливает
 те же правила как локальные SRS и переводит ежедневный таймер на закреплённый выпуск.
@@ -169,10 +170,12 @@ sudo systemctl start mega-vpn-rules.service  # обновить сейчас, б
 
 При изменении правил согласуйте список Direct с блокировкой London. При смене выпуска
 сверьте `config/rules/release.json` с SHA-256 обеих баз на сервере. Пересоберите
-публичный файл и сохраните его в том же коммите, что и исходные изменения:
+оба публичных файла и сохраните их вместе с исходными изменениями:
 
 ```sh
 python3 routing/update-geosite.py --policy-dir config/rules --export-split config/split.json
+python3 routing/build-config.py --input config/client.json --output config/client-split.json
+sing-box check -c config/client-split.json
 ```
 
 Клиенты с импортированным автономным профилем получают следующую версию при повторном импорте.

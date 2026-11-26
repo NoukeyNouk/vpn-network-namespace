@@ -75,11 +75,17 @@ class Rules(unittest.TestCase):
    self.assertEqual([s['tag'] for s in route['rule_set']], ['user-block-domain','user-direct-domain','user-direct-ip'])
    self.assertEqual([r['action'] for r in route['rules']], ['sniff','hijack-dns','reject','route','resolve','route'])
    self.assertEqual(route['rule_set'][-1]['rules'], [{'ip_cidr':['31.44.9.207/32']}])
-   original = json.loads((ROOT/'config/sing-box.example.json').read_text())
+   original = json.loads((ROOT/'config/client.json').read_text())
    imported = b.apply_fragment(copy.deepcopy(original), fragment)
    self.assertEqual(imported['outbounds'], original['outbounds'])
    self.assertEqual(imported['inbounds'], original['inbounds'])
    self.assertTrue(imported['route']['auto_detect_interface'])
    self.assertEqual(imported['dns']['rules'][0]['action'], 'reject')
+
+ def test_committed_client_split_matches_export(self):
+  base = json.loads((ROOT/'config/client.json').read_text())
+  fragment = json.loads((ROOT/'config/split.json').read_text())
+  committed = json.loads((ROOT/'config/client-split.json').read_text())
+  self.assertEqual(b.apply_fragment(base, fragment), committed)
 
 if __name__=='__main__':unittest.main()

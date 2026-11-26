@@ -1,9 +1,1 @@
-{
-  "log": {"level": "info"},
-  "inbounds": [{"type": "tun", "tag": "tun-in", "interface_name": "neko-tun", "address": ["172.19.0.2/28"], "auto_route": false, "stack": "gvisor"}],
-  "outbounds": [
-    {"type": "hysteria2", "tag": "proxy", "server": "192.0.2.1", "server_port": 443, "password": "REPLACE_ME", "tls": {"enabled": true, "server_name": "vpn.example.org"}},
-    {"type": "direct", "tag": "direct"}
-  ],
-  "route": {"auto_detect_interface": true, "final": "proxy"}
-}
+client.json
