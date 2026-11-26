@@ -3,23 +3,28 @@
 set -euo pipefail
 DIR="$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)"
 [[ $EUID == 0 ]] || { echo 'Run with sudo from the host terminal'; exit 1; }
-source "$DIR/vpn-common.sh"
+source "$DIR/lib/vpn-common.sh"
 require_host_namespace
 systemctl is-active --quiet sing-box.service || { echo 'sing-box is stopped; refusing implicit startup'; exit 1; }
 getent passwd sing-box >/dev/null
-rules="$DIR/.local-stage/rules/category-ru.srs"
-[[ -s $rules ]] || { echo 'Prepare rules with routing/update-geosite.py first'; exit 1; }
-install -d -m 0755 /usr/local/lib/mega-vpn
+echo "Compiling current user rules before changing the live configuration..."
+python3 "$DIR/routing/update-geosite.py" --policy-dir "$DIR/config/rules" --output-dir "$DIR/.local-stage/rules"
+install -d -m 0755 /usr/local/lib/mega-vpn /etc/mega-vpn/rules
 install -d -o sing-box -g sing-box -m 0755 /var/lib/mega-vpn-rules
+install -o root -g root -m 0644 "$DIR/routing/policy.py" /usr/local/lib/mega-vpn/policy.py
 install -o root -g root -m 0755 "$DIR/routing/update-geosite.py" /usr/local/lib/mega-vpn/update-geosite.py
-# Install a validated seed. Daily updates are atomic and reload without restart.
-if [[ ! -s /var/lib/mega-vpn-rules/category-ru.srs ]]; then
-  install -o sing-box -g sing-box -m 0644 "$rules" /var/lib/mega-vpn-rules/category-ru.srs
-fi
-install -m 0644 "$DIR/routing/mega-vpn-rules.service" "$DIR/routing/mega-vpn-rules.timer" /etc/systemd/system/
+for group in block proxy direct; do
+  install -o root -g root -m 0644 "$DIR/config/rules/$group.txt" "/etc/mega-vpn/rules/$group.txt"
+  for kind in domain ip; do
+    temporary=$(mktemp /var/lib/mega-vpn-rules/.install.XXXXXXXX)
+    install -o sing-box -g sing-box -m 0644 "$DIR/.local-stage/rules/$group-$kind.srs" "$temporary"
+    mv -f "$temporary" "/var/lib/mega-vpn-rules/$group-$kind.srs"
+  done
+done
+install -m 0644 "$DIR/systemd/mega-vpn-rules.service" "$DIR/systemd/mega-vpn-rules.timer" /etc/systemd/system/
 install -d -m 0700 /root/mega-vpn-backup
 candidate=$(mktemp /root/mega-vpn-backup/routing-candidate.XXXXXXXX.json)
-python3 "$DIR/routing/build-config.py" --input /etc/sing-box/config.json --output "$candidate" --rules /var/lib/mega-vpn-rules/category-ru.srs
+python3 "$DIR/routing/build-config.py" --input /etc/sing-box/config.json --output "$candidate" --rules /var/lib/mega-vpn-rules
 export ENABLE_DEPRECATED_OUTBOUND_DNS_RULE_ITEM=true
 sing-box check -c "$candidate"
 backup=$(mktemp /root/mega-vpn-backup/before-routing.XXXXXXXX.json)

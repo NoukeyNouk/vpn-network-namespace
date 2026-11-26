@@ -11,7 +11,7 @@
 ```sh
 cd /home/noukey/Documents/Mega_vpn
 sudo systemctl stop vpn-watchdog.service
-sudo install -o root -g root -m 0755 vpn-watchdog.sh /usr/local/lib/mega-vpn/vpn-watchdog.sh
+sudo install -o root -g root -m 0755 lib/vpn-watchdog.sh /usr/local/lib/mega-vpn/vpn-watchdog.sh
 ```
 
 После этого, чтобы начать наблюдение:

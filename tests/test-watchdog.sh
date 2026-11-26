@@ -2,7 +2,7 @@
 # Real decision/state/report code, mocked network and systemd; no root required.
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
-source ./vpn-watchdog.sh
+source ./lib/vpn-watchdog.sh
 sandbox=$(mktemp -d)
 trap 'rm -rf -- "$sandbox"' EXIT
 STATE_DIR="$sandbox/state"

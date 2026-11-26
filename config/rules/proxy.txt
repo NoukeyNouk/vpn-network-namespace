@@ -1,0 +1,4 @@
+# Явные исключения через VPN. Остальное также идёт через proxy по умолчанию.
+# geosite:ru
+# geosite:roscomnadzor
+# geoip:ru

@@ -2,7 +2,7 @@
 # All connectivity calls below are shell mocks. Never touches network or services.
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
-source ./vpn-common.sh
+source ./lib/vpn-common.sh
 vpn_exec() { "$@"; }
 curl() { printf '204 4.000000'; return 28; }
 if probe vpn; then echo 'FAIL: accepted timed-out request'; exit 1; fi
@@ -19,9 +19,9 @@ curl() {
 }
 [[ $(probe vpn) == 0.200000 ]]
 # Never run project scripts: syntax parsing only.
-for script in ./*.sh hooks/*.sh tests/*.sh; do bash -n "$script"; done
+for script in lib/*.sh scripts/*.sh routing/*.sh hooks/*.sh tests/*.sh; do bash -n "$script"; done
 # Load only watchdog functions, skipping privileged initialization and entrypoint.
-source ./vpn-watchdog.sh
+source ./lib/vpn-watchdog.sh
 systemctl() { [[ $service_state == active ]]; }
 health() {
   if [[ $1 == vpn ]]; then [[ $vpn_state == online ]];
