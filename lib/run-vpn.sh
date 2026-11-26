@@ -61,5 +61,6 @@ else
     XDG_RUNTIME_DIR="$CUR_XDG" \
     DBUS_SESSION_BUS_ADDRESS="$CUR_DBUS" \
     PULSE_SERVER="$PULSE_SOCK" \
+    /usr/bin/env -- "PATH=$PATH" \
     "$@"
 fi

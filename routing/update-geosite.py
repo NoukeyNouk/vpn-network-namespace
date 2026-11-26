@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Extract category-ru from Loyalsoldier's protobuf; validate before atomic publish."""
+import re
 import argparse, fcntl, hashlib, json, os, pathlib, subprocess, tempfile, urllib.request, ipaddress
-from policy import read_policy, GROUPS
+from policy import read_policy, routing_fragment, write_json
 
 def varint(data, pos):
     value = 0
@@ -60,43 +61,68 @@ def fetch(url, limit):
     if len(data) > limit: raise ValueError('Download exceeds size limit')
     return data
 
+def load_databases(policy, directory):
+    kinds = {kind for rules in policy.values() for kind, _ in rules if kind in ("geoip", "geosite")}
+    data = {}
+    checksums = {}
+    if not kinds:
+        return data, checksums, "no-remote-rules"
+    lock = json.loads((directory / "release.json").read_text())
+    release = lock["release"]
+    if not re.fullmatch(r"[0-9]+", release):
+        raise ValueError("Invalid release in release.json")
+    base = f"https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/{release}"
+    for kind in sorted(kinds):
+        checksum = lock["sha256"][kind]
+        data[kind] = fetch(f"{base}/{kind}.dat", 64_000_000)
+        if hashlib.sha256(data[kind]).hexdigest() != checksum:
+            raise ValueError(f"Checksum mismatch: {kind}.dat")
+        checksums[kind] = checksum
+    return data, checksums, release
+
+
+def collect_rules(policy, data):
+    result = {}
+    for group, entries in policy.items():
+        buckets = {"domain": [], "ip": []}
+        for kind, value in entries:
+            if kind in ("geosite", "geoip"):
+                rules = extract(data[kind], value, kind)["rules"]
+            else:
+                rules = [{kind: [value]}]
+            bucket = "ip" if kind in ("geoip", "ip_cidr") else "domain"
+            buckets[bucket].extend(rules)
+        for bucket, rules in buckets.items():
+            result[f"{group}-{bucket}"] = rules
+    return result
+
+
 def main():
-    parser=argparse.ArgumentParser()
-    parser.add_argument('--output-dir', required=True)
-    parser.add_argument('--policy-dir', required=True)
-    args=parser.parse_args()
-    policy=read_policy(args.policy_dir)  # Fail before downloads or any publication.
-    dest=pathlib.Path(args.output_dir); dest.mkdir(parents=True,exist_ok=True)
-    with open(dest/'.update.lock','w') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX)
-        databases={kind for rules in policy.values() for kind,value in rules if kind in ('geoip','geosite')}
-        data={}; checksums={}; release={'tag_name':'no-remote-rules'}
-        if databases:
-            release=json.loads(fetch('https://api.github.com/repos/Loyalsoldier/v2ray-rules-dat/releases/latest',2_000_000))
-            assets={a['name']:a['browser_download_url'] for a in release['assets']}
-            for database in sorted(databases):
-                name=database+'.dat'
-                checksum=fetch(assets[name+'.sha256sum'],4096).decode().split()[0].lower()
-                data[database]=fetch(assets[name],64_000_000)
-                if hashlib.sha256(data[database]).hexdigest()!=checksum: raise ValueError('Checksum mismatch: '+name)
-                checksums[database]=checksum
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--policy-dir", required=True, type=pathlib.Path)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--output-dir", type=pathlib.Path)
+    target.add_argument("--export-split", type=pathlib.Path, help="write portable sing-box DNS and route JSON")
+    args = parser.parse_args()
+    policy = read_policy(args.policy_dir)
+    if args.export_split:
+        data, _, _ = load_databases(policy, args.policy_dir)
+        sets = [{"type": "inline", "tag": f"user-{name}", "rules": rules}
+                for name, rules in collect_rules(policy, data).items() if rules]
+        write_json(args.export_split, routing_fragment(sets), mode=0o644)
+        return
+    dest = args.output_dir
+    dest.mkdir(parents=True, exist_ok=True)
+    with open(dest / ".update.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data, checksums, release = load_databases(policy, args.policy_dir)
         with tempfile.TemporaryDirectory(dir=dest) as tmp:
             p=pathlib.Path(tmp); outputs=[]; counts={}
-            for group in GROUPS:
-                buckets={'domain':[], 'ip':[]}
-                for kind,value in policy[group]:
-                    if kind in ('geosite','geoip'):
-                        rules=extract(data[kind],value,kind)['rules']
-                        bucket='ip' if kind=='geoip' else 'domain'
-                    else:
-                        rules=[{kind:[value]}]; bucket='ip' if kind=='ip_cidr' else 'domain'
-                    buckets[bucket].extend(rules)
-                for bucket,rules in buckets.items():
-                    name=f'{group}-{bucket}'
-                    source=p/(name+'.json'); source.write_text(json.dumps({'version':3,'rules':rules}))
-                    binary=p/(name+'.srs')
-                    subprocess.run(['sing-box','rule-set','compile',str(source),'-o',str(binary)],check=True,capture_output=True)
-                    binary.chmod(0o644); outputs.append(binary); counts[name]=len(rules)
+            for name, rules in collect_rules(policy, data).items():
+                source=p/(name+'.json'); source.write_text(json.dumps({'version':3,'rules':rules}))
+                binary=p/(name+'.srs')
+                subprocess.run(['sing-box','rule-set','compile',str(source),'-o',str(binary)],check=True,capture_output=True)
+                binary.chmod(0o644); outputs.append(binary); counts[name]=len(rules)
             # All six files are validated before publishing any of them.
             # Replacement is atomic per file; multi-file reload is not transactional.
             changed=[]
@@ -104,5 +130,5 @@ def main():
                 target=dest/binary.name
                 if not target.exists() or target.read_bytes()!=binary.read_bytes():
                     os.replace(binary,target); changed.append(target.name)
-        print(json.dumps({'release':release['tag_name'],'sha256':checksums,'rule_counts':counts,'changed':changed}),flush=True)
+        print(json.dumps({'release':release,'sha256':checksums,'rule_counts':counts,'changed':changed}),flush=True)
 if __name__=='__main__': main()

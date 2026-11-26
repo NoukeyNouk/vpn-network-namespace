@@ -21,6 +21,8 @@ router_vpn/
 
 # Local configuration snapshots contain credentials
 .local-stage/
+/*-hy2-outbound.json
+/*-hy2-uri.txt
 
 # Python tooling cache
 __pycache__/

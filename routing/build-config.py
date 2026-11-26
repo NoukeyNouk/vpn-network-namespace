@@ -1,34 +1,43 @@
 #!/usr/bin/env python3
-"""Build a candidate while preserving the user's TUN and proxy credentials."""
-import argparse,json,os,pathlib
-from policy import GROUPS, KINDS, read_policy
+"""Import the public split policy into an existing sing-box profile."""
+import argparse
+import json
+from pathlib import Path
+
+from policy import GROUPS, KINDS, routing_fragment, write_json
+
+
+def apply_fragment(config, fragment):
+    tags = {outbound.get("tag") for outbound in config["outbounds"]}
+    if not {"direct", "proxy"} <= tags:
+        raise ValueError("direct/proxy outbounds required")
+    config["dns"] = fragment["dns"]
+    config.setdefault("route", {}).update(fragment["route"])
+    return config
+
 
 def build(config, rule_directory):
-    tags={o.get('tag') for o in config['outbounds']}
-    if not {'direct','proxy'} <= tags: raise ValueError('direct/proxy outbounds required')
-    dns_rules=[]; route_rules=[{'action':'sniff'},{'protocol':'dns','action':'hijack-dns'}]
-    sets=[]
+    sets = []
     for group in GROUPS:
         for kind in KINDS:
-            tag=f'user-{group}-{kind}'
-            sets.append({'type':'local','tag':tag,'format':'binary','path':str(pathlib.Path(rule_directory)/f'{group}-{kind}.srs')})
-        domain_match={'rule_set':[f'user-{group}-domain']}
-        if group=='block': dns_rules.append(dict(domain_match,action='reject'))
-        else: dns_rules.append(dict(domain_match,server='dns-direct' if group=='direct' else 'dns-remote'))
-    # Domain decisions take precedence; resolve only unmatched domains for GeoIP.
-    for kind in KINDS:
-        if kind=='ip': route_rules.append({'action':'resolve','server':'dns-remote'})
-        for group in GROUPS:
-            match={'rule_set':[f'user-{group}-{kind}']}
-            route_rules.append(dict(match,action='reject') if group=='block' else dict(match,action='route',outbound=group))
-    config['dns']={'servers':[
-        {'type':'https','tag':'dns-remote','server':'1.1.1.1','path':'/dns-query','tls':{'enabled':True,'server_name':'cloudflare-dns.com'},'detour':'proxy'},
-        {'type':'https','tag':'dns-direct','server':'8.8.8.8','path':'/dns-query','tls':{'enabled':True,'server_name':'dns.google'}}],
-        'rules':dns_rules,'final':'dns-remote','reverse_mapping':True}
-    config.setdefault('route',{}).update({'rules':route_rules,'rule_set':sets,'final':'proxy','default_domain_resolver':'dns-direct'})
-    return config
-if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--input',required=True);p.add_argument('--output',required=True);p.add_argument('--rules',required=True);a=p.parse_args()
-    data=build(json.load(open(a.input)),a.rules)
-    fd=os.open(a.output,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
-    with os.fdopen(fd,'w') as f:json.dump(data,f,indent=2);f.write('\n')
+            name = f"{group}-{kind}"
+            sets.append({"type": "local", "tag": f"user-{name}", "format": "binary",
+                         "path": str(Path(rule_directory) / f"{name}.srs")})
+    return apply_fragment(config, routing_fragment(sets))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--rules", type=Path, help="directory with six compiled SRS files")
+    source.add_argument("--split", type=Path, default=Path(__file__).resolve().parents[1] / "config/split.json",
+                        help="portable JSON split (default: bundled London policy)")
+    args = parser.parse_args()
+    config = json.loads(args.input.read_text())
+    if args.rules is not None:
+        build(config, args.rules)
+    else:
+        apply_fragment(config, json.loads(args.split.read_text()))
+    write_json(args.output, config)

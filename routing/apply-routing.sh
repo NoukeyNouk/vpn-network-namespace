@@ -13,6 +13,7 @@ install -d -m 0755 /usr/local/lib/mega-vpn /etc/mega-vpn/rules
 install -d -o sing-box -g sing-box -m 0755 /var/lib/mega-vpn-rules
 install -o root -g root -m 0644 "$DIR/routing/policy.py" /usr/local/lib/mega-vpn/policy.py
 install -o root -g root -m 0755 "$DIR/routing/update-geosite.py" /usr/local/lib/mega-vpn/update-geosite.py
+install -o root -g root -m 0644 "$DIR/config/rules/release.json" /etc/mega-vpn/rules/release.json
 for group in block proxy direct; do
   install -o root -g root -m 0644 "$DIR/config/rules/$group.txt" "/etc/mega-vpn/rules/$group.txt"
   for kind in domain ip; do

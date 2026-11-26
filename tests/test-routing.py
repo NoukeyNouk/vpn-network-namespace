@@ -51,4 +51,35 @@ class Rules(unittest.TestCase):
   self.assertEqual([r.get('action') for r in c['route']['rules']],['sniff','hijack-dns','reject','route','route','resolve','reject','route','route'])
   self.assertEqual(c['route']['rules'][2]['rule_set'],['user-block-domain'])
   self.assertEqual(len(c['route']['rule_set']),6)
+ def test_pinned_download_rejects_unexpected_contents(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   directory = pathlib.Path(tmp)
+   (directory / 'release.json').write_text(json.dumps({'release': '123', 'sha256': {'geoip': '0' * 64}}))
+   with patch.object(u, 'fetch', return_value=b'incorrect') as fetch:
+    with self.assertRaisesRegex(ValueError, 'Checksum mismatch'):
+     u.load_databases({'direct': [('geoip', 'ru')]}, directory)
+    self.assertEqual(fetch.call_args.args[0], 'https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/123/geoip.dat')
+
+ def test_portable_policy_matches_local_policy(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   directory = pathlib.Path(tmp)
+   (directory/'direct.txt').write_text('domain:ru\n31.44.9.207\n')
+   (directory/'block.txt').write_text('full:blocked.ru\n')
+   (directory/'proxy.txt').write_text('')
+   split = directory/'split.json'
+   with patch.object(sys, 'argv', ['update','--policy-dir',tmp,'--export-split',str(split)]):
+    u.main()
+   fragment = json.loads(split.read_text())
+   self.assertEqual(set(fragment), {'dns', 'route'})
+   route = fragment['route']
+   self.assertEqual([s['tag'] for s in route['rule_set']], ['user-block-domain','user-direct-domain','user-direct-ip'])
+   self.assertEqual([r['action'] for r in route['rules']], ['sniff','hijack-dns','reject','route','resolve','route'])
+   self.assertEqual(route['rule_set'][-1]['rules'], [{'ip_cidr':['31.44.9.207/32']}])
+   original = json.loads((ROOT/'config/sing-box.example.json').read_text())
+   imported = b.apply_fragment(copy.deepcopy(original), fragment)
+   self.assertEqual(imported['outbounds'], original['outbounds'])
+   self.assertEqual(imported['inbounds'], original['inbounds'])
+   self.assertTrue(imported['route']['auto_detect_interface'])
+   self.assertEqual(imported['dns']['rules'][0]['action'], 'reject')
+
 if __name__=='__main__':unittest.main()
